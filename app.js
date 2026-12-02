@@ -164,7 +164,7 @@ function welcome(){
     '<div class="status"><div class="tips">Probá: '+
     ["ecografía abdomen","resonancia rodilla","holter","180112","tomografía tórax"].map(function(s){return '<button class="chip" type="button" data-q="'+esc(s)+'">'+esc(s)+'</button>'}).join("")+
     '</div></div><section class="sec"><h2>Centros cargados <span>· tocá uno para ver todas sus prácticas</span></h2><div class="centros">'+
-    names.map(function(n){ var la=lastAum(n); return '<button type="button" data-c="'+esc(n)+'"><span class="cn"><b>'+esc(n)+'</b>'+(la?'<small>Últ. aumento '+String(la.pct).replace(".",",")+'% · '+fechaCorta(la.fecha)+'</small>':'')+'</span><span>'+c[n]+'</span></button>'}).join("")+'</div></section>';
+    names.map(function(n){ var la=lastAct(n); return '<button type="button" data-c="'+esc(n)+'"><span class="cn"><b>'+esc(n)+'</b>'+(la?'<small>Últ. actualización '+mesAct(la.fecha)+'</small>':'')+'</span><span>'+c[n]+'</span></button>'}).join("")+'</div></section>';
 }
 function fillCentros(){
   var sel=$("centro"), cur=sel.value, names=Object.keys(counts()).sort(function(a,b){return a.localeCompare(b)});
@@ -378,8 +378,10 @@ function openEdit(r){
     if(v && isNaN(Number(v))){ $("err").textContent="El valor tiene que ser un número (ej.: 45230). Si es un texto como «presupuesto», ponelo en Nota."; return; }
     var o={centro:$("eCentro").value.trim().replace(/\s+/g," "), codigo:$("eCod").value.trim(), practica:$("ePr").value.trim().replace(/\s+/g," "), valor:v?Math.round(Number(v)):"", nota:$("eNota").value.trim()};
     if(!o.centro||!o.practica){ $("err").textContent="Completá centro y práctica."; return; }
+    var cambioVal=nuevo ? o.valor>0 : (Number(r.valor)||0)!==(Number(o.valor)||0) || r.centro!==o.centro;
     if(nuevo){ o.id=nextId(); S.rows.push(prep(o)); }
     else { Object.assign(r,o); prep(r); }
+    if(cambioVal) regAct(o.centro,"edicion",1);
     markDirty(nuevo?o.id:r.id); fillCentros(); closeModal(); render();
     toast(nuevo?"Práctica agregada · falta publicar":"Cambio guardado · falta publicar");
   });
@@ -407,7 +409,15 @@ $("bVig").addEventListener("click",function(){
 /* aumentar valores de un centro por porcentaje */
 function pctNum(t){ t=String(t||"").replace("%","").replace(/\s/g,"").replace(",","."); var n=Number(t); return isFinite(n)?n:NaN; }
 function hoyISO(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
-function lastAum(c){ for(var i=S.hist.length-1;i>=0;i--) if(S.hist[i].centro===c) return S.hist[i]; return null; }
+function lastAum(c){ for(var i=S.hist.length-1;i>=0;i--){ var h=S.hist[i]; if(h.centro===c && (h.tipo||"aumento")==="aumento") return h; } return null; }
+/* última modificación de valores del centro (aumento, cambio de grilla o edición de valor) */
+function lastAct(c){ for(var i=S.hist.length-1;i>=0;i--) if(S.hist[i].centro===c) return S.hist[i]; return null; }
+function mesAct(iso){ var p=iso.split("-"), m=MESES[Number(p[1])-1]; return Number(p[0])===new Date().getFullYear()?m:m+" "+p[0]; }
+function regAct(centro,tipo,n){
+  var f=hoyISO(), last=S.hist[S.hist.length-1];
+  if(tipo==="edicion" && last && last.centro===centro && last.tipo==="edicion" && last.fecha===f){ last.n=(last.n||0)+n; return; }
+  S.hist.push({centro:centro, tipo:tipo, fecha:f, n:n});
+}
 function fechaCorta(iso){ var p=iso.split("-"); return Number(p[2])+" "+MESES[Number(p[1])-1].slice(0,3)+" "+p[0]; }
 $("bAum").addEventListener("click",function(){ openAum({centro:$("centro").value||"", pct:"", solo:"", excl:"", red:"1", vig:true}); });
 function openAum(st){
@@ -446,7 +456,7 @@ function openAum(st){
     $("fAum").addEventListener("submit",function(e){
       e.preventDefault(); var s=sel(); if(!(st.centro && isFinite(s.p) && s.p && s.inc.length)) return;
       s.inc.forEach(function(r){ r.valor=nuevo(r.valor,s.p); S.changed[r.id]=1; });
-      var f=hoyISO(); S.hist.push({centro:st.centro, pct:s.p, fecha:f, n:s.inc.length});
+      var f=hoyISO(); S.hist.push({centro:st.centro, tipo:"aumento", pct:s.p, fecha:f, n:s.inc.length});
       if(st.vig) setVig(f);
       markDirty(null); closeModal(); $("centro").value=st.centro; render();
       toast(s.inc.length+" prácticas de "+st.centro+" aumentadas "+String(s.p).replace(".",",")+"% · falta publicar");
@@ -561,6 +571,7 @@ function openImport(fname,wb,done){
       if(rep){ var before=S.rows.length; S.rows=S.rows.filter(function(r){return r.centro!==centro}); quitadas=before-S.rows.length; }
       var id=nextId();
       res.rows.forEach(function(o){ o.id=id++; o.centro=centro; S.rows.push(prep(o)); S.changed[o.id]=1; });
+      regAct(centro,"grilla",res.rows.length);
       markDirty(null); fillCentros(); closeModal(); $("centro").value=centro; render();
       toast(res.rows.length+" prácticas de "+centro+(rep?" (reemplazan "+quitadas+")":"")+" · falta publicar");
       setTimeout(done,300);
