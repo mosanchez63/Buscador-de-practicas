@@ -267,3 +267,7 @@ body::before{background:var(--navy)}
 .chk input{margin-top:3px}
 .chk[hidden]{display:none}
 @media (max-width:600px){.three{grid-template-columns:1fr}}
+
+/* info de aumento al entrar a un centro */
+.cinfo{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--leaf);border-radius:var(--r);padding:10px 14px;margin:0 0 14px;font-size:15px;line-height:1.5}
+.cinfo span{color:var(--muted);font-size:13px}

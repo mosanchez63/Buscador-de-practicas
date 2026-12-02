@@ -110,7 +110,7 @@ function render(){
   $("clear").hidden=!q;
   var key=q+"|"+centro;
   if(key!==S.lastKey){ S.shown=PAGE; S.lastKey=key; }
-  var res=search(q,centro), h="";
+  var res=search(q,centro), h=centro?infoCentro(centro):"";
   if(res.mode==="none"){
     if(centro){
       var list=res.base.slice().sort($("orden").value==="practica"?function(a,b){return a.practica.localeCompare(b.practica)}:cmpOrden());
@@ -148,6 +148,14 @@ function render(){
   if(res.partial.length && budget>0) h+=sec("Coincidencias parciales", res.partial.length+" · contienen algunas de las palabras", res.partial.slice(0,budget), res.words, "partial");
   if(total>S.shown) h+=moreBtn(total-S.shown);
   $("out").innerHTML=h;
+}
+/* info de aumento al entrar a un centro */
+function mesLargo(ym){ var p=ym.split("-"); return MESES[Number(p[1])-1]+" "+p[0]; }
+function infoCentro(c){
+  var a=lastAum(c), u=lastAct(c), t=[];
+  if(a) t.push('Último aumento: <b>'+String(a.pct).replace(".",",")+'%</b>'+(a.mes?' correspondiente a <b>'+mesLargo(a.mes)+'</b>':'')+' <span>· cargado el '+fechaCorta(a.fecha)+'</span>');
+  if(u && u!==a) t.push((u.tipo==="grilla"?'Grilla nueva cargada':'Valores editados')+' el '+fechaCorta(u.fecha));
+  return t.length?'<div class="cinfo">'+t.join('<br>')+'</div>':'';
 }
 function moreBtn(n){ return '<div class="more"><button class="btn" type="button" id="bMore">Mostrar más ('+n.toLocaleString("es-AR")+' restantes)</button></div>'; }
 function statusHtml(t){ $("count").innerHTML=t; return ""; }
@@ -419,10 +427,9 @@ function regAct(centro,tipo,n){
   S.hist.push({centro:centro, tipo:tipo, fecha:f, n:n});
 }
 function fechaCorta(iso){ var p=iso.split("-"); return Number(p[2])+" "+MESES[Number(p[1])-1].slice(0,3)+" "+p[0]; }
-$("bAum").addEventListener("click",function(){ openAum({centro:$("centro").value||"", pct:"", solo:"", excl:"", red:"1", vig:true}); });
+$("bAum").addEventListener("click",function(){ openAum({centro:$("centro").value||"", pct:"", mes:hoyISO().slice(0,7), solo:"", excl:"", red:"1", vig:true}); });
 function openAum(st){
   var names=Object.keys(counts()).sort(function(a,b){return a.localeCompare(b)});
-  var la=st.centro?lastAum(st.centro):null;
   function sel(){
     var p=pctNum(st.pct), solo=toks(st.solo).filter(function(w){return !STOP[w]}), ex=toks(st.excl).filter(function(w){return !STOP[w]});
     var has=function(r,ws){ return ws.some(function(w){ return r._t.some(function(t){return t.indexOf(w)===0}); }); };
@@ -434,14 +441,16 @@ function openAum(st){
   }
   function nuevo(v,p){ var red=Number(st.red)||1; return Math.round(v*(1+p/100)/red)*red; }
   function draw(){
-    var s=sel(), ok=st.centro && isFinite(s.p) && s.p!==0 && s.inc.length;
+    var la=st.centro?lastAum(st.centro):null;
+    var s=sel(), ok=st.centro && isFinite(s.p) && s.p!==0 && s.inc.length && /^\d{4}-\d{2}$/.test(st.mes);
     var prev=s.inc.slice().sort(function(a,b){return a.practica.localeCompare(b.practica)}).slice(0,6).map(function(r){
       return '<tr><td>'+esc(r.practica)+'</td><td class="n">'+fmt.format(r.valor)+'</td><td class="n"><b>'+(isFinite(s.p)?fmt.format(nuevo(r.valor,s.p)):"—")+'</b></td></tr>'; }).join("");
     var exTxt=s.exc.length?'<p class="isum" style="font-size:14px;color:var(--muted)">Quedan sin cambio: '+s.exc.slice(0,4).map(function(r){return esc(r.practica)+' ('+fmt.format(r.valor)+')'}).join(", ")+(s.exc.length>4?' y '+(s.exc.length-4)+' más':'')+'. Para ponerles un valor fijo, buscalas y usá el lápiz.</p>':'';
     modal(hdr("Aumentar valores")+
       '<form id="fAum">'+
-      '<div class="two"><div class="fld"><label for="aCen">Centro</label><select id="aCen" class="isel"><option value="">Elegí un centro</option>'+names.map(function(n){return '<option'+(n===st.centro?' selected':'')+'>'+esc(n)+'</option>'}).join("")+'</select>'+(la?'<small>Último aumento: '+String(la.pct).replace(".",",")+'% el '+fechaCorta(la.fecha)+'</small>':'')+'</div>'+
+      '<div class="two"><div class="fld"><label for="aCen">Centro</label><select id="aCen" class="isel"><option value="">Elegí un centro</option>'+names.map(function(n){return '<option'+(n===st.centro?' selected':'')+'>'+esc(n)+'</option>'}).join("")+'</select>'+(la?'<small>Último aumento: '+String(la.pct).replace(".",",")+'%'+(la.mes?' de '+mesLargo(la.mes):'')+' · cargado el '+fechaCorta(la.fecha)+'</small>':'')+'</div>'+
       '<div class="fld"><label for="aPct">Aumento (%)</label><input id="aPct" inputmode="decimal" placeholder="Ej.: 1,9" value="'+esc(st.pct)+'"><small>Para una baja, poné un número negativo.</small></div></div>'+
+      '<div class="two"><div class="fld"><label for="aMes">Corresponde al mes</label><input id="aMes" type="month" required value="'+esc(st.mes)+'"><small>Se muestra al entrar al centro.</small></div><div></div></div>'+
       '<div class="two"><div class="fld"><label for="aSolo">Solo prácticas que contengan</label><input id="aSolo" placeholder="Vacío = todas las del centro" value="'+esc(st.solo)+'"></div>'+
       '<div class="fld"><label for="aExc">Dejar afuera las que contengan</label><input id="aExc" value="'+esc(st.excl)+'"><small>Separá varias palabras con espacio.</small></div></div>'+
       '<div class="two"><div class="fld"><label for="aRed">Redondeo</label><select id="aRed" class="isel"><option value="1"'+(st.red==="1"?" selected":"")+'>Al peso</option><option value="10"'+(st.red==="10"?" selected":"")+'>A $10</option><option value="100"'+(st.red==="100"?" selected":"")+'>A $100</option></select></div>'+
@@ -452,14 +461,15 @@ function openAum(st){
     $("ov").querySelector(".dlg").classList.add("wide");
     var bind=function(id,key,ev){ $(id).addEventListener(ev||"input",function(){ var pos=this.selectionStart; st[key]=this.type==="checkbox"?this.checked:this.value; draw(); var el=$(id); if(el){ el.focus(); try{ if(pos!=null) el.setSelectionRange(pos,pos); }catch(_){} } }); };
     bind("aCen","centro","change"); bind("aPct","pct"); bind("aSolo","solo"); bind("aExc","excl"); bind("aRed","red","change");
+    $("aMes").addEventListener("change",function(){ st.mes=this.value; draw(); });
     $("aVig").addEventListener("change",function(){ st.vig=this.checked; });
     $("fAum").addEventListener("submit",function(e){
       e.preventDefault(); var s=sel(); if(!(st.centro && isFinite(s.p) && s.p && s.inc.length)) return;
       s.inc.forEach(function(r){ r.valor=nuevo(r.valor,s.p); S.changed[r.id]=1; });
-      var f=hoyISO(); S.hist.push({centro:st.centro, tipo:"aumento", pct:s.p, fecha:f, n:s.inc.length});
+      var f=hoyISO(); S.hist.push({centro:st.centro, tipo:"aumento", pct:s.p, mes:st.mes, fecha:f, n:s.inc.length});
       if(st.vig) setVig(f);
       markDirty(null); closeModal(); $("centro").value=st.centro; render();
-      toast(s.inc.length+" prácticas de "+st.centro+" aumentadas "+String(s.p).replace(".",",")+"% · falta publicar");
+      toast(s.inc.length+" prácticas de "+st.centro+" aumentadas "+String(s.p).replace(".",",")+"% ("+mesLargo(st.mes)+") · falta publicar");
     });
   }
   draw();
